@@ -1,0 +1,24 @@
+{
+  "name": "headful",
+  "version": "0.1.0",
+  "description": "Drive a logged-in Chrome tab over the DevTools Protocol. Zero dependencies.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "headful": "./scripts/cdp.mjs"
+  },
+  "files": [
+    "scripts",
+    "SKILL.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "launch": "./scripts/launch.sh",
+    "tabs": "node ./scripts/cdp.mjs tabs",
+    "text": "node ./scripts/cdp.mjs text"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
