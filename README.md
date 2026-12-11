@@ -116,6 +116,26 @@ scripts/launch.sh --status --port=9223   # 谁在跑、什么 profile、开了�
 
 profile 目录删掉即登出。
 
+### 多个项目共用一个 profile
+
+多数情况下不需要分 profile：共用就是**一个浏览器、一次登录**，只要几个项目
+轮着用就行。代价是标签页会越积越多，所以每个项目要把自己的 tab 钉死，而且
+**substring 要带路径，不能只写域名**：
+
+```json
+{ "port": 9222, "profile": "default", "tab": "example.com/settings" }
+{ "port": 9222, "profile": "default", "tab": "example.com/reports" }
+```
+
+`--tab` 匹配不上时现在会直接失败并列出当前所有标签页（id + url），不再静默
+退回第一个 tab。两个 tab 的 URL 完全一样时，用 `tabs` 打印出来的 target id
+指定其中一个。
+
+共用挡不住的两件事：上一个项目把 tab 导航去了别处，下一个项目的 substring
+就对不上了；以及账号级副作用——同一个身份，共用限流和历史。
+
+需要**另一个登录态**或另一个身份时才分 profile，那是 Cookie 唯一的隔离边界。
+
 ## 命令
 
 | 命令 | 作用 |
@@ -200,7 +220,8 @@ skills 目录后，Claude Code / 其他支持 skill 的 agent 会自动在合适
 | 页面显示登录页 | 会话过期，在那个窗口重新登录 |
 | `find` 什么都找不到 | 内容在 iframe 或 shadow DOM 里（当前不穿透） |
 | 点了没反应 | 被遮挡或 disabled，先 `text`/`dom` 看清楚，或点真正的 `<a>`/`<button>` 祖先 |
-| 选错标签页 | 用 `--tab=<url 子串>` |
+| 选错标签页 | 用 `--tab=<url 子串>`，带上路径；`no tab matches` 的报错里会列出所有 tab |
+| `no tab matches "X"` | tab 被关了或子串写错，按报错列出的 id/url 重选 |
 
 ## License
 

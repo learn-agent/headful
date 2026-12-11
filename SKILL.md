@@ -83,16 +83,39 @@ Check what is actually running before assuming:
 scripts/launch.sh --status --port=9223   # profile, owner, live page tabs
 ```
 
+### Sharing one profile across projects
+
+Several projects can share the same profile and port — that is one browser, so
+one login. It is safe as long as they take turns, but **pin the tab per
+project**, because a shared browser accumulates tabs:
+
+```json
+{ "port": 9222, "profile": "default", "tab": "example.com/settings" }
+{ "port": 9222, "profile": "default", "tab": "example.com/reports" }
+```
+
+Match on a path, not just the host. If a `--tab` value matches nothing the
+command now fails and lists the open tabs (id + url) instead of silently
+driving whichever tab came first. When two tabs have the same URL, address one
+by its target id from `tabs`.
+
+What sharing does **not** protect you from: a project navigating a tab
+somewhere else, so the next project's substring no longer matches; and
+account-level side effects (one identity, shared rate limits and history).
+
+Use a separate `--profile` when you need a different login or a different
+identity. That is the only isolation boundary for cookies.
+
 ## Commands
 
-`node scripts/cdp.mjs [--port=9222] [--tab=<url-substring>] <command>`
+`node scripts/cdp.mjs [--port=9222] [--tab=<url-substring|target-id>] <command>`
 
 The port/tab also come from `.headful.json` or the environment, so in a
 configured project you can omit both.
 
 | Command | What it does |
 |---|---|
-| `tabs` | list page tabs |
+| `tabs` | list page tabs as `id  url  title` |
 | `text [--max=N]` | visible text — the default way to read a page |
 | `dom` / `html <selector>` | full HTML / one element's `outerHTML` |
 | `find <text> [--max=N]` | elements containing text, with CSS selectors |
@@ -166,16 +189,19 @@ cdp.close();
   pay, send). This drives a real account.
 - If a selector does not match, `find` it — do not fall back to clicking by
   coordinates.
+- **Pin the tab before touching it.** Pass `--tab` (or set `tab` in
+  `.headful.json`) rather than letting the first page win; in a shared browser
+  that eventually means driving the wrong site.
 
 ## Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
 | `nothing is listening on 127.0.0.1:<port>` | Chrome is not running: `scripts/launch.sh`; or you are on the wrong port |
-| Connected, but it is the wrong browser | another profile owns that port — `launch.sh --status --port=N` shows the owner; pin the project with `.headful.json` |
+| `no tab matches "X"` | the tab is closed or the substring is wrong — the error lists the open tabs with their ids |
 | `:PORT is already served by a different profile` | port clash, change `--port` or stop that instance |
 | `profile 'X' is already running on :NNNN` | that profile is live elsewhere; use `--port=NNNN` instead of starting a second one |
-| `nothing is listening on 127.0.0.1:9222` | Chrome is not running: `scripts/launch.sh` |
+| Connected, but it is the wrong browser | another profile owns that port — `launch.sh --status --port=N` shows the owner; pin the project with `.headful.json` |
 | `cannot open WebSocket` | missing `--remote-allow-origins='*'` |
 | DevTools port refuses to open | Chrome 136+ on the default profile — must use `--user-data-dir` |
 | Page shows a login screen | session expired: log in again in that window |

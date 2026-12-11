@@ -192,18 +192,42 @@ export function pickPage(targets, match = "") {
   const pages = targets.filter(
     (t) => t.type === "page" && !t.url.startsWith("devtools://"),
   );
-  if (match) {
-    const hit =
-      pages.find((t) => t.url.includes(match)) ||
-      pages.find((t) => (t.title || "").includes(match));
-    if (hit) return hit;
+
+  if (!match) {
+    if (!pages.length) throw new Error("that Chrome instance has no page tab open");
+    return pages[0];
   }
-  return pages[0];
+
+  // An exact target id wins, so two tabs with the same URL stay addressable.
+  const byId = pages.find((t) => t.id === match);
+  if (byId) return byId;
+
+  const hits = pages.filter(
+    (t) => t.url.includes(match) || (t.title || "").includes(match),
+  );
+
+  // A miss used to fall through to pages[0], which silently drove whatever
+  // tab happened to be first — the worst failure mode when several projects
+  // share one browser. Fail loudly and show what is actually open.
+  if (!hits.length) {
+    const open = pages.map((t) => `  ${t.id}  ${t.url}`).join("\n") || "  (none)";
+    throw new Error(
+      `no tab matches "${match}". Open tabs:\n${open}\n` +
+        `Use --tab=<url substring> or --tab=<target id>, or open the page first.`,
+    );
+  }
+
+  if (hits.length > 1) {
+    process.stderr.write(
+      `warning: ${hits.length} tabs match "${match}" — using ${hits[0].url}\n`,
+    );
+  }
+
+  return hits[0];
 }
 
 export async function connect({ port = "9222", tab = "" } = {}) {
   const target = pickPage(await listTargets(port), tab);
-  if (!target) throw new Error("that Chrome instance has no page tab open");
   const cdp = await CDP.connect(target.webSocketDebuggerUrl);
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
@@ -383,11 +407,12 @@ Usage: node scripts/cdp.mjs [options] <command> [args]
 
 Options
   --port=<n>       debugging port                     (default 9222, env CDP_PORT)
-  --tab=<text>     pick the tab whose URL/title matches (env CDP_TAB_MATCH)
+  --tab=<text|id>  tab URL/title substring, or exact target id
+                                                      (env CDP_TAB_MATCH)
   --out=<file>     write output to a file instead of stdout
 
 Read
-  tabs                          list page tabs
+  tabs                          list page tabs (id, url, title)
   text [--max=<n>]              visible text of the page
   dom                           full HTML
   html <selector>               outerHTML of one element
@@ -432,7 +457,7 @@ async function main() {
     const targets = await listTargets(opts.port);
     const pages = targets.filter((t) => t.type === "page");
     if (!pages.length) return console.log("(no page tabs)");
-    for (const t of pages) console.log(`${t.url}\t${t.title}`);
+    for (const t of pages) console.log(`${t.id}\t${t.url}\t${t.title}`);
     return;
   }
 
