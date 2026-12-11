@@ -12,8 +12,30 @@
  *   cdp.close();
  */
 
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, writeFile, realpath } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+/* ---------------------------------------------------------------- config */
+
+/** First `.headful.json` found walking up from $PWD, or {}. */
+export function projectConfig() {
+  let dir = process.cwd();
+  for (;;) {
+    const file = join(dir, ".headful.json");
+    if (existsSync(file)) {
+      try {
+        return JSON.parse(readFileSync(file, "utf8")) ?? {};
+      } catch {
+        return {};
+      }
+    }
+    const up = dirname(dir);
+    if (up === dir) return {};
+    dir = up;
+  }
+}
 
 /* ------------------------------------------------------------------ args */
 
@@ -29,9 +51,11 @@ const VALUED_OPTS = new Set([
 ]);
 
 export function parseArgs(argv) {
+  const config = projectConfig();
   const opts = {
-    port: process.env.CDP_PORT || "9222",
-    tab: process.env.CDP_TAB_MATCH || "",
+    // flag > environment > .headful.json > default
+    port: process.env.CDP_PORT || (config.port != null ? String(config.port) : "") || "9222",
+    tab: process.env.CDP_TAB_MATCH || (config.tab != null ? String(config.tab) : "") || "",
     flags: {},
   };
   const positionals = [];
@@ -387,7 +411,12 @@ Act
   wait <ms>                     sleep
 
 Env
-  CDP_PORT  default port   CDP_TAB_MATCH  default tab match`);
+  CDP_PORT  default port   CDP_TAB_MATCH  default tab match
+
+Config
+  The nearest .headful.json found walking up from $PWD may set
+  { "port": 9223, "tab": "example.com" }.
+  Precedence: flag > environment > config > default.`);
 }
 
 /* ------------------------------------------------------------------- main */

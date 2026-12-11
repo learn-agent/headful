@@ -74,7 +74,47 @@ scripts/launch.sh https://example.com
 node scripts/cdp.mjs --tab=example.com text --max=500
 ```
 
-profile 在 `~/.headful/default`，删掉即登出。
+## 多实例：每个项目一个 profile
+
+默认值只有一份，全局直接用它就行：
+
+| 设置 | 默认 |
+|---|---|
+| 端口 | `9222` |
+| profile 名 | `default` |
+| profile 目录 | `~/.headful/default` |
+
+想让第二个项目（或第二个身份）**和全局实例同时开着**，给它换端口和目录：
+
+```bash
+scripts/launch.sh https://app.example.com --port=9223 --profile=my-project
+node scripts/cdp.mjs --port=9223 text
+```
+
+一个 profile 目录只能被一个 Chrome 占用，所以**端口必须跟着 profile 一起换**。
+两边都写死记不住，就在项目根目录放一个 `.headful.json`：
+
+```json
+{ "port": 9223, "profile": "my-project", "tab": "app.example.com" }
+```
+
+`launch.sh` 和 `cdp.mjs` 都会从当前目录往上找到最近的一个 `.headful.json`，
+于是项目里所有命令都不用再带参数。放在 `$HOME` 就当全局默认。
+
+**优先级**：命令行 flag > 环境变量（`CDP_PORT` / `CDP_PROFILE` /
+`CDP_PROFILE_DIR`）> `.headful.json` > 内置默认。
+
+端口冲突不会被静默吞掉：
+
+- 端口被**另一个 profile** 占着 → 直接报错，告诉你占用者是谁；
+- profile 已经在**别的端口**跑着 → 报错，并告诉你去哪个端口；
+- 同一个 profile 同一个端口 → 只开一个新标签页，正常复用。
+
+```bash
+scripts/launch.sh --status --port=9223   # 谁在跑、什么 profile、开了哪些页
+```
+
+profile 目录删掉即登出。
 
 ## 命令
 
@@ -96,7 +136,8 @@ profile 在 `~/.headful/default`，删掉即登出。
 | `wait-for <sel> [--timeout=ms]` | 等元素出现；`--text=<s>` 等文本出现 |
 | `wait <ms>` | 等待 |
 
-通用选项：`--port`（默认 9222）、`--tab=<url 子串>`、`--out=<file>`。
+通用选项：`--port`（默认 9222，也可由 `.headful.json` / `CDP_PORT` 提供）、
+`--tab=<url 子串>`、`--out=<file>`。
 
 ## 常用套路
 
@@ -150,7 +191,10 @@ skills 目录后，Claude Code / 其他支持 skill 的 agent 会自动在合适
 
 | 现象 | 原因 |
 |---|---|
-| `nothing is listening on 127.0.0.1:9222` | Chrome 没起：跑 `scripts/launch.sh` |
+| `nothing is listening on 127.0.0.1:9222` | Chrome 没起：跑 `scripts/launch.sh`；或端口不对，见下一条 |
+| 连上了但不是你以为的那个浏览器 | 端口被另一个 profile 占用：`launch.sh --status --port=N` 看 owner，或给项目配 `.headful.json` |
+| `:PORT is already served by a different profile` | 端口冲突，换 `--port`，或停掉那个实例 |
+| `profile 'X' is already running on :NNNN` | 同一 profile 已在别的端口跑，去那个端口，别开第二个 |
 | `cannot open WebSocket` | 少了 `--remote-allow-origins='*'` |
 | 调试端口怎么都开不了 | Chrome 136+ 默认 profile 限制，必须用 `--user-data-dir` |
 | 页面显示登录页 | 会话过期，在那个窗口重新登录 |

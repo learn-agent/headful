@@ -46,9 +46,49 @@ node scripts/cdp.mjs --tab=example.com text
 
 Profile lives at `~/.headful/<profile>`; delete it to log out.
 
+## Picking an instance
+
+Defaults: port `9222`, profile `default`, directory `~/.headful/default`.
+A single global instance is the normal case — just run the commands.
+
+When a project needs its own browser alongside the global one (different login,
+or just no conflict), give it a port **and** a profile:
+
+```bash
+scripts/launch.sh https://app.example.com --port=9223 --profile=my-project
+node scripts/cdp.mjs --port=9223 text
+```
+
+To stop repeating that, drop a `.headful.json` at the project root:
+
+```json
+{ "port": 9223, "profile": "my-project", "tab": "app.example.com" }
+```
+
+Both scripts walk up from `$PWD` to the nearest one, so every command in that
+project picks it up with no flags. `$HOME/.headful.json` acts as a global default.
+
+Resolution order per setting: **flag > environment (`CDP_PORT` / `CDP_PROFILE` /
+`CDP_PROFILE_DIR`) > `.headful.json` > built-in default.**
+
+Port conflicts are refused, not silently resolved:
+
+- the port belongs to a **different** profile → error naming the owner;
+- the profile is already running on **another** port → error naming that port;
+- same profile, same port → reuse, just open a tab.
+
+Check what is actually running before assuming:
+
+```bash
+scripts/launch.sh --status --port=9223   # profile, owner, live page tabs
+```
+
 ## Commands
 
 `node scripts/cdp.mjs [--port=9222] [--tab=<url-substring>] <command>`
+
+The port/tab also come from `.headful.json` or the environment, so in a
+configured project you can omit both.
 
 | Command | What it does |
 |---|---|
@@ -131,6 +171,10 @@ cdp.close();
 
 | Symptom | Cause / fix |
 |---|---|
+| `nothing is listening on 127.0.0.1:<port>` | Chrome is not running: `scripts/launch.sh`; or you are on the wrong port |
+| Connected, but it is the wrong browser | another profile owns that port — `launch.sh --status --port=N` shows the owner; pin the project with `.headful.json` |
+| `:PORT is already served by a different profile` | port clash, change `--port` or stop that instance |
+| `profile 'X' is already running on :NNNN` | that profile is live elsewhere; use `--port=NNNN` instead of starting a second one |
 | `nothing is listening on 127.0.0.1:9222` | Chrome is not running: `scripts/launch.sh` |
 | `cannot open WebSocket` | missing `--remote-allow-origins='*'` |
 | DevTools port refuses to open | Chrome 136+ on the default profile — must use `--user-data-dir` |
